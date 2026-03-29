@@ -29,6 +29,7 @@ COPY --from=builder /app/package.json ./
 ENV NODE_ENV=production
 ENV PORT=3002
 ENV HOST=0.0.0.0
+ENV NO_OPEN=1
 
 EXPOSE 3002
 
