@@ -1,7 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
 import type { PassData } from '../types';
 import { useLanguage } from '../lib/LanguageContext';
 

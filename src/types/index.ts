@@ -1,7 +1,7 @@
 export type PassType = 'generic' | 'boardingPass' | 'coupon' | 'eventTicket' | 'storeCard';
 export type BarcodeFormat = 'PKBarcodeFormatQR' | 'PKBarcodeFormatPDF417' | 'PKBarcodeFormatAztec' | 'PKBarcodeFormatCode128';
 
-export interface PassField {
+interface PassField {
   key: string;
   label?: string;
   value: string;
