@@ -9,7 +9,7 @@ interface BarcodeScannerProps {
   onClose: () => void;
 }
 
-export function BarcodeScanner({ onResult, onClose }: BarcodeScannerProps) {
+export function BarcodeScanner({ onResult, onClose }: BarcodeScannerProps): JSX.Element {
   const { t } = useLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);

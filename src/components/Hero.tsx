@@ -9,7 +9,7 @@ const features: { icon: typeof Zap; textKey: TranslationKey; color: string }[] =
   { icon: Sparkles, textKey: 'featureBeautiful', color: 'text-purple-400' },
 ];
 
-export function Hero() {
+export function Hero(): JSX.Element {
   const { t } = useLanguage();
 
   return (

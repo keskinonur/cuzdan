@@ -519,10 +519,6 @@ export const translations = {
 
 export type TranslationKey = keyof typeof translations.en;
 
-export function getTranslation(lang: Language, key: TranslationKey): string {
-  return translations[lang][key] || translations.en[key] || key;
-}
-
 // Detect browser language
 export function detectLanguage(): Language {
   if (typeof navigator === 'undefined') return 'en';

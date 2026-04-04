@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 
-export function BackgroundEffects() {
+export function BackgroundEffects(): JSX.Element {
   return (
     <div className="fixed inset-0 overflow-hidden pointer-events-none">
       {/* Gradient orbs */}

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../lib/LanguageContext';
 
-export function Api() {
+export function Api(): JSX.Element {
   const { t } = useLanguage();
 
   return (

@@ -45,7 +45,7 @@ const colorPresets = [
   { name: 'Rose', bg: '#881337', fg: '#ffffff' },
 ];
 
-export function PassBuilder({ passData, onChange, onGenerate, isGenerating }: PassBuilderProps) {
+export function PassBuilder({ passData, onChange, onGenerate, isGenerating }: PassBuilderProps): JSX.Element {
   const { t } = useLanguage();
   const [showScanner, setShowScanner] = useState(false);
   const [expandedSection, setExpandedSection] = useState<string | null>('barcode');

@@ -117,7 +117,7 @@ interface TemplateSelectorProps {
   selectedTemplate: PassTemplate | null;
 }
 
-export function TemplateSelector({ onSelect, selectedTemplate }: TemplateSelectorProps) {
+export function TemplateSelector({ onSelect, selectedTemplate }: TemplateSelectorProps): JSX.Element {
   const { t } = useLanguage();
 
   // Build templates with translated names

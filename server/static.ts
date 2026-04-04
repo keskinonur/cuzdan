@@ -62,5 +62,3 @@ export function serveStaticFile(path: string): Response | null {
 export function serveIndex(): Response | null {
   return serveStaticFile('/index.html');
 }
-
-export { getStaticDir };

@@ -7,7 +7,7 @@ interface FooterProps {
   onNavigate: (page: Page) => void;
 }
 
-export function Footer({ onNavigate }: FooterProps) {
+export function Footer({ onNavigate }: FooterProps): JSX.Element {
   const { t } = useLanguage();
 
   return (

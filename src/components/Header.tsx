@@ -11,7 +11,7 @@ interface HeaderProps {
   onNavigate: (page: Page) => void;
 }
 
-export function Header({ onReset, showReset, currentPage, onNavigate }: HeaderProps) {
+export function Header({ onReset, showReset, currentPage, onNavigate }: HeaderProps): JSX.Element {
   const { language, setLanguage, t } = useLanguage();
 
   const toggleLanguage = () => {

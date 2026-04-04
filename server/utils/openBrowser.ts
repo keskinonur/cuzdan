@@ -65,28 +65,3 @@ function tryAlternatives(commands: string[], url: string): void {
   }
   console.log(`📎 Open in browser: ${url}`);
 }
-
-/**
- * Waits for the server to be ready, then opens the browser
- */
-export async function openBrowserWhenReady(url: string, maxRetries = 10): Promise<void> {
-  const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-  
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      const response = await fetch(`${url}/api/health`);
-      if (response.ok) {
-        // Small delay to ensure everything is fully ready
-        await delay(100);
-        openBrowser(url);
-        return;
-      }
-    } catch {
-      // Server not ready yet
-    }
-    await delay(200);
-  }
-  
-  // Open anyway after max retries
-  openBrowser(url);
-}

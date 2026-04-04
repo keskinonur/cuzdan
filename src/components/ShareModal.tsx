@@ -12,7 +12,7 @@ interface ShareModalProps {
   onDirectDownload: () => void;
 }
 
-export function ShareModal({ isOpen, onClose, downloadUrl, passTitle, onDirectDownload }: ShareModalProps) {
+export function ShareModal({ isOpen, onClose, downloadUrl, passTitle, onDirectDownload }: ShareModalProps): JSX.Element | null {
   const { t } = useLanguage();
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, Suspense, lazy } from 'react';
+import { useState, useCallback, useEffect, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -40,7 +40,7 @@ const defaultPassData: PassData = {
   auxiliaryFields: [],
 };
 
-export default function App() {
+export default function App(): JSX.Element {
   const { t } = useLanguage();
   const [page, setPage] = useState<Page>('home');
   const [passData, setPassData] = useState<PassData>(defaultPassData);
@@ -49,7 +49,6 @@ export default function App() {
   const [showBuilder, setShowBuilder] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [showPreviewMobile, setShowPreviewMobile] = useState(false);
-  const builderRef = useRef<HTMLDivElement>(null);
 
   // Handle browser navigation
   useEffect(() => {
@@ -214,7 +213,6 @@ export default function App() {
             ) : (
               <motion.div
                 key="builder"
-                ref={builderRef}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}

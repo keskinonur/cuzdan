@@ -3,8 +3,8 @@ import { nanoid } from 'nanoid';
 import path from 'path';
 import fs from 'fs';
 
-export type PassType = 'generic' | 'boardingPass' | 'coupon' | 'eventTicket' | 'storeCard';
-export type BarcodeFormat = 'PKBarcodeFormatQR' | 'PKBarcodeFormatPDF417' | 'PKBarcodeFormatAztec' | 'PKBarcodeFormatCode128';
+type PassType = 'generic' | 'boardingPass' | 'coupon' | 'eventTicket' | 'storeCard';
+type BarcodeFormat = 'PKBarcodeFormatQR' | 'PKBarcodeFormatPDF417' | 'PKBarcodeFormatAztec' | 'PKBarcodeFormatCode128';
 
 export interface PassData {
   // Basic info
@@ -43,7 +43,7 @@ export interface PassData {
   locations?: Array<{ latitude: number; longitude: number; relevantText?: string }>;
 }
 
-export interface PassField {
+interface PassField {
   key: string;
   label?: string;
   value: string;

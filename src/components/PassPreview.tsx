@@ -9,7 +9,7 @@ interface PassPreviewProps {
   passData: PassData;
 }
 
-export function PassPreview({ passData }: PassPreviewProps) {
+export function PassPreview({ passData }: PassPreviewProps): JSX.Element {
   const { t } = useLanguage();
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
 
