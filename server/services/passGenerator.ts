@@ -5,6 +5,7 @@ import fs from 'fs';
 
 export type PassType = 'generic' | 'boardingPass' | 'coupon' | 'eventTicket' | 'storeCard';
 export type BarcodeFormat = 'PKBarcodeFormatQR' | 'PKBarcodeFormatPDF417' | 'PKBarcodeFormatAztec' | 'PKBarcodeFormatCode128';
+type PassGeneratorErrorCode = 'certificate_error' | 'invalid_pass_data' | 'generation_failed';
 
 export interface PassData {
   // Basic info
@@ -50,6 +51,46 @@ export interface PassField {
   textAlignment?: 'PKTextAlignmentLeft' | 'PKTextAlignmentCenter' | 'PKTextAlignmentRight' | 'PKTextAlignmentNatural';
 }
 
+export class PassGeneratorError extends Error {
+  code: PassGeneratorErrorCode;
+  details?: string[];
+  cause?: unknown;
+
+  constructor(code: PassGeneratorErrorCode, message: string, options: { details?: string[]; cause?: unknown } = {}) {
+    super(message);
+    this.name = 'PassGeneratorError';
+    this.code = code;
+    if (options.details) {
+      this.details = options.details;
+    }
+    if (options.cause !== undefined) {
+      this.cause = options.cause;
+    }
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export class CertificateError extends PassGeneratorError {
+  constructor(message: string, options: { details?: string[]; cause?: unknown } = {}) {
+    super('certificate_error', message, options);
+    this.name = 'CertificateError';
+  }
+}
+
+export class InvalidPassDataError extends PassGeneratorError {
+  constructor(message: string, options: { details?: string[]; cause?: unknown } = {}) {
+    super('invalid_pass_data', message, options);
+    this.name = 'InvalidPassDataError';
+  }
+}
+
+export class PassGenerationError extends PassGeneratorError {
+  constructor(message: string, options: { details?: string[]; cause?: unknown } = {}) {
+    super('generation_failed', message, options);
+    this.name = 'PassGenerationError';
+  }
+}
+
 // Default icons as base64 (minimal placeholder)
 const DEFAULT_ICON = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAGqSURBVHgB7ZrBDoIwDIa7+f6P7NmDMiYJHgQP4gPgxRvxYBQPxoNRPBgPRvFgPBhFQP/CLmQg3cY2xv+SJrAN7Fc6ugFQFEVRfpGyE8dxw8EB3uXNlrKw3eP7viHNIIqirCBPIvbsLMuaQZyUJEkbsl06zG0IIXmxzDMkeQCjKJoHQSBwnufP2ARWMCC7xPM8A5J30ZKN46VqNcHVKJyNiE2SpB96nicyT5dj7IZJkjwCLOshXMdpwI5OGDeQxC5b4lDCdh4EgYn+UzVJkj7AZoT3KNySW+VDSAeS1zRN1iFdXoNxM+h5npADwtihHsK9R8hO8eA+S9MUZFlm7xY3gF2FYVh3Hl2W5RgbBUAyEJZlCYIgsK9kYPFmUBL0CsIRPVPyjYJd2x0YsLNqA3YRBiF8M5x2gq0lB3Yd1hbG9h9C0gC7vEW0Bi8I3gdWA+vPMQySrG0PWLewbuqr0VjZWF8R0VqyMGmzwX8Z3hiyYBPDXODnkO0v5zluifSvWWJhMxLdFnAr0V2SHyG0S3JdhB9AKIoig/8BqGZNaKJbqowAAAAASUVORK5CYII=',
@@ -61,7 +102,84 @@ const DEFAULT_LOGO = Buffer.from(
   'base64'
 );
 
+const REQUIRED_CERT_FILES = ['wwdr.pem', 'signerCert.pem', 'signerKey.pem'] as const;
+
+export function validatePassData(data: PassData): void {
+  if (!data || typeof data !== 'object') {
+    throw new InvalidPassDataError('Pass data is required.', {
+      details: ['Send a JSON object with the fields needed to build the pass.'],
+    });
+  }
+
+  if (typeof data.barcodeData !== 'string' || !data.barcodeData.trim()) {
+    throw new InvalidPassDataError('Barcode data is required.', {
+      details: ['Add barcode data before generating the pass.'],
+    });
+  }
+
+  if (data.expirationDate && Number.isNaN(Date.parse(data.expirationDate))) {
+    throw new InvalidPassDataError('Expiration date must be a valid date.', {
+      details: ['Use an ISO 8601 date string for expirationDate.'],
+    });
+  }
+
+  if (data.relevantDate && Number.isNaN(Date.parse(data.relevantDate))) {
+    throw new InvalidPassDataError('Relevant date must be a valid date.', {
+      details: ['Use an ISO 8601 date string for relevantDate.'],
+    });
+  }
+}
+
+function isCertificateFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const message = error.message.toLowerCase();
+  return [
+    'certificate',
+    'passphrase',
+    'signer',
+    'pem',
+    'pkcs',
+    'key',
+    'asn1',
+  ].some(token => message.includes(token));
+}
+
+function loadCertificates() {
+  const certsPath = path.join(process.cwd(), 'certs');
+  const existingFiles = REQUIRED_CERT_FILES.filter(file => fs.existsSync(path.join(certsPath, file)));
+
+  if (existingFiles.length === 0) {
+    return null;
+  }
+
+  if (existingFiles.length !== REQUIRED_CERT_FILES.length) {
+    const missingFiles = REQUIRED_CERT_FILES.filter(file => !existingFiles.includes(file));
+    throw new CertificateError('Pass signing certificates are incomplete.', {
+      details: [`Missing certificate files: ${missingFiles.join(', ')}`],
+    });
+  }
+
+  try {
+    return {
+      wwdr: fs.readFileSync(path.join(certsPath, 'wwdr.pem')),
+      signerCert: fs.readFileSync(path.join(certsPath, 'signerCert.pem')),
+      signerKey: fs.readFileSync(path.join(certsPath, 'signerKey.pem')),
+      signerKeyPassphrase: process.env.SIGNER_KEY_PASSPHRASE || '',
+    };
+  } catch (error) {
+    throw new CertificateError('Pass signing certificates could not be loaded.', {
+      details: ['Check that the certificate files are readable PEM files.'],
+      cause: error,
+    });
+  }
+}
+
 export async function generatePass(data: PassData): Promise<Buffer> {
+  validatePassData(data);
+
   const serialNumber = nanoid(16);
   const passType = data.passType || 'generic';
   
@@ -69,113 +187,117 @@ export async function generatePass(data: PassData): Promise<Buffer> {
   const backgroundColor = hexToRgb(data.backgroundColor || '#1a1a2e');
   const foregroundColor = hexToRgb(data.foregroundColor || '#ffffff');
   const labelColor = hexToRgb(data.labelColor || '#bbbbbb');
+  try {
+    const certificates = loadCertificates();
 
-  // Check for certificates
-  const certsPath = path.join(process.cwd(), 'certs');
-  const hasCerts = fs.existsSync(path.join(certsPath, 'signerCert.pem'));
-  
-  if (!hasCerts) {
-    // Generate demo pass without signing (for development)
-    return generateDemoPass(data, serialNumber, backgroundColor, foregroundColor, labelColor);
+    if (!certificates) {
+      // Generate demo pass without signing (for development)
+      return generateDemoPass(data, serialNumber, backgroundColor, foregroundColor, labelColor);
+    }
+
+    // Build pass files
+    const passFiles: Record<string, Buffer> = {
+      'icon.png': data.icon ? Buffer.from(data.icon, 'base64') : DEFAULT_ICON,
+      'icon@2x.png': data.icon ? Buffer.from(data.icon, 'base64') : DEFAULT_ICON,
+      'logo.png': data.logo ? Buffer.from(data.logo, 'base64') : DEFAULT_LOGO,
+      'logo@2x.png': data.logo ? Buffer.from(data.logo, 'base64') : DEFAULT_LOGO,
+    };
+
+    if (data.thumbnail) {
+      passFiles['thumbnail.png'] = Buffer.from(data.thumbnail, 'base64');
+      passFiles['thumbnail@2x.png'] = Buffer.from(data.thumbnail, 'base64');
+    }
+
+    if (data.strip) {
+      passFiles['strip.png'] = Buffer.from(data.strip, 'base64');
+      passFiles['strip@2x.png'] = Buffer.from(data.strip, 'base64');
+    }
+
+    const pass = new PKPass(passFiles, certificates, {
+      formatVersion: 1,
+      passTypeIdentifier: process.env.PASS_TYPE_IDENTIFIER || 'pass.com.example.cuzdan',
+      teamIdentifier: process.env.TEAM_IDENTIFIER || 'XXXXXXXXXX',
+      organizationName: data.title || 'Cüzdan',
+      description: data.description || data.title || 'Digital Pass',
+      serialNumber,
+      backgroundColor,
+      foregroundColor,
+      labelColor,
+      logoText: data.logoText || data.title,
+    });
+
+    // Set barcode
+    pass.setBarcodes({
+      format: data.barcodeFormat || 'PKBarcodeFormatQR',
+      message: data.barcodeData,
+      messageEncoding: 'iso-8859-1',
+      altText: data.barcodeAltText || data.barcodeData,
+    });
+
+    // Set pass type specific structure
+    const passStructure = getPassStructure(passType, data);
+    
+    if (passType === 'generic') {
+      pass.type = 'generic';
+      if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
+      if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
+      if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
+      if (passStructure.auxiliaryFields) pass.auxiliaryFields.push(...passStructure.auxiliaryFields);
+    } else if (passType === 'storeCard') {
+      pass.type = 'storeCard';
+      if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
+      if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
+      if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
+    } else if (passType === 'eventTicket') {
+      pass.type = 'eventTicket';
+      if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
+      if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
+      if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
+    } else if (passType === 'coupon') {
+      pass.type = 'coupon';
+      if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
+      if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
+    } else if (passType === 'boardingPass') {
+      pass.type = 'boardingPass';
+      pass.transitType = 'PKTransitTypeAir';
+      if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
+      if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
+      if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
+    }
+
+    // Set expiration if provided
+    if (data.expirationDate) {
+      pass.setExpirationDate(new Date(data.expirationDate));
+    }
+
+    // Set relevant date if provided
+    if (data.relevantDate) {
+      pass.setRelevantDate(new Date(data.relevantDate));
+    }
+
+    // Add locations if provided
+    if (data.locations && data.locations.length > 0) {
+      pass.setLocations(...data.locations);
+    }
+
+    return pass.getAsBuffer();
+  } catch (error) {
+    if (error instanceof PassGeneratorError) {
+      throw error;
+    }
+
+    if (isCertificateFailure(error)) {
+      throw new CertificateError('Pass signing failed.', {
+        details: ['Verify the certificate files and SIGNER_KEY_PASSPHRASE, then try again.'],
+        cause: error,
+      });
+    }
+
+    throw new PassGenerationError('Pass generation failed.', {
+      details: ['Please review the pass fields and try again.'],
+      cause: error,
+    });
   }
-
-  // Production pass generation with signing
-  const wwdr = fs.readFileSync(path.join(certsPath, 'wwdr.pem'));
-  const signerCert = fs.readFileSync(path.join(certsPath, 'signerCert.pem'));
-  const signerKey = fs.readFileSync(path.join(certsPath, 'signerKey.pem'));
-  const signerKeyPassphrase = process.env.SIGNER_KEY_PASSPHRASE || '';
-
-  // Build pass files
-  const passFiles: Record<string, Buffer> = {
-    'icon.png': data.icon ? Buffer.from(data.icon, 'base64') : DEFAULT_ICON,
-    'icon@2x.png': data.icon ? Buffer.from(data.icon, 'base64') : DEFAULT_ICON,
-    'logo.png': data.logo ? Buffer.from(data.logo, 'base64') : DEFAULT_LOGO,
-    'logo@2x.png': data.logo ? Buffer.from(data.logo, 'base64') : DEFAULT_LOGO,
-  };
-
-  if (data.thumbnail) {
-    passFiles['thumbnail.png'] = Buffer.from(data.thumbnail, 'base64');
-    passFiles['thumbnail@2x.png'] = Buffer.from(data.thumbnail, 'base64');
-  }
-
-  if (data.strip) {
-    passFiles['strip.png'] = Buffer.from(data.strip, 'base64');
-    passFiles['strip@2x.png'] = Buffer.from(data.strip, 'base64');
-  }
-
-  const pass = new PKPass(passFiles, {
-    wwdr,
-    signerCert,
-    signerKey,
-    signerKeyPassphrase,
-  }, {
-    formatVersion: 1,
-    passTypeIdentifier: process.env.PASS_TYPE_IDENTIFIER || 'pass.com.example.cuzdan',
-    teamIdentifier: process.env.TEAM_IDENTIFIER || 'XXXXXXXXXX',
-    organizationName: data.title || 'Cüzdan',
-    description: data.description || data.title || 'Digital Pass',
-    serialNumber,
-    backgroundColor,
-    foregroundColor,
-    labelColor,
-    logoText: data.logoText || data.title,
-  });
-
-  // Set barcode
-  pass.setBarcodes({
-    format: data.barcodeFormat || 'PKBarcodeFormatQR',
-    message: data.barcodeData,
-    messageEncoding: 'iso-8859-1',
-    altText: data.barcodeAltText || data.barcodeData,
-  });
-
-  // Set pass type specific structure
-  const passStructure = getPassStructure(passType, data);
-  
-  if (passType === 'generic') {
-    pass.type = 'generic';
-    if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
-    if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
-    if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
-    if (passStructure.auxiliaryFields) pass.auxiliaryFields.push(...passStructure.auxiliaryFields);
-  } else if (passType === 'storeCard') {
-    pass.type = 'storeCard';
-    if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
-    if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
-    if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
-  } else if (passType === 'eventTicket') {
-    pass.type = 'eventTicket';
-    if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
-    if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
-    if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
-  } else if (passType === 'coupon') {
-    pass.type = 'coupon';
-    if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
-    if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
-  } else if (passType === 'boardingPass') {
-    pass.type = 'boardingPass';
-    pass.transitType = 'PKTransitTypeAir';
-    if (passStructure.headerFields) pass.headerFields.push(...passStructure.headerFields);
-    if (passStructure.primaryFields) pass.primaryFields.push(...passStructure.primaryFields);
-    if (passStructure.secondaryFields) pass.secondaryFields.push(...passStructure.secondaryFields);
-  }
-
-  // Set expiration if provided
-  if (data.expirationDate) {
-    pass.setExpirationDate(new Date(data.expirationDate));
-  }
-
-  // Set relevant date if provided
-  if (data.relevantDate) {
-    pass.setRelevantDate(new Date(data.relevantDate));
-  }
-
-  // Add locations if provided
-  if (data.locations && data.locations.length > 0) {
-    pass.setLocations(...data.locations);
-  }
-
-  return pass.getAsBuffer();
 }
 
 // Generate a demo pass without Apple signing (for development)

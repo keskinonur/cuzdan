@@ -66,6 +66,10 @@ export const translations = {
     createAndShare: 'Create & Share Pass',
     generating: 'Generating...',
     generateQrCode: 'Generate QR code to add pass to any iPhone',
+    barcodeRequiredError: 'Enter barcode data before generating your pass.',
+    invalidPassDataError: 'Some pass details are invalid. Review the form and try again.',
+    certificateError: 'Pass signing is not configured correctly on the server. Check the certificate setup and try again.',
+    passGenerationFailedError: 'The pass could not be generated right now. Please try again.',
 
     // Share Modal
     passReady: 'Pass Ready!',
@@ -323,6 +327,10 @@ export const translations = {
     createAndShare: 'Oluştur ve Paylaş',
     generating: 'Oluşturuluyor...',
     generateQrCode: 'iPhone\'a eklemek için QR kod oluşturun',
+    barcodeRequiredError: 'Kartı oluşturmadan önce barkod verisi girin.',
+    invalidPassDataError: 'Bazı kart bilgileri geçersiz. Formu kontrol edip tekrar deneyin.',
+    certificateError: 'Sunucudaki kart imzalama yapılandırması hatalı. Sertifika kurulumunu kontrol edip tekrar deneyin.',
+    passGenerationFailedError: 'Kart şu anda oluşturulamadı. Lütfen tekrar deneyin.',
 
     // Share Modal
     passReady: 'Kart Hazır!',

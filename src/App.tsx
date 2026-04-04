@@ -23,6 +23,13 @@ interface ShareInfo {
   passTitle: string;
 }
 
+interface GeneratePassErrorResponse {
+  error?: {
+    code?: string;
+    message?: string;
+  };
+}
+
 const defaultPassData: PassData = {
   title: 'My Card',
   subtitle: '',
@@ -49,6 +56,7 @@ export default function App() {
   const [showBuilder, setShowBuilder] = useState(false);
   const [shareInfo, setShareInfo] = useState<ShareInfo | null>(null);
   const [showPreviewMobile, setShowPreviewMobile] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const builderRef = useRef<HTMLDivElement>(null);
 
   // Handle browser navigation
@@ -78,6 +86,7 @@ export default function App() {
 
   const handleTemplateSelect = useCallback((template: PassTemplate) => {
     setSelectedTemplate(template);
+    setGenerationError(null);
     setPassData(prev => ({
       ...prev,
       passType: template.passType,
@@ -93,15 +102,32 @@ export default function App() {
   }, []);
 
   const handlePassDataChange = useCallback((updates: Partial<PassData>) => {
+    setGenerationError(null);
     setPassData(prev => ({ ...prev, ...updates }));
   }, []);
 
+  const getLocalizedErrorMessage = useCallback((code?: string, fallback?: string) => {
+    switch (code) {
+      case 'invalid_pass_data':
+      case 'invalid_json':
+        return t('invalidPassDataError');
+      case 'certificate_error':
+        return t('certificateError');
+      case 'generation_failed':
+      case 'internal_error':
+        return t('passGenerationFailedError');
+      default:
+        return fallback || t('passGenerationFailedError');
+    }
+  }, [t]);
+
   const handleGenerate = useCallback(async () => {
     if (!passData.barcodeData) {
-      alert('Please enter barcode data');
+      setGenerationError(t('barcodeRequiredError'));
       return;
     }
 
+    setGenerationError(null);
     setIsGenerating(true);
     try {
       // Request JSON response to get share URL
@@ -115,7 +141,8 @@ export default function App() {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to generate pass');
+        const errorData = await response.json().catch(() => null) as GeneratePassErrorResponse | null;
+        throw new Error(getLocalizedErrorMessage(errorData?.error?.code, errorData?.error?.message));
       }
 
       const data = await response.json();
@@ -127,11 +154,11 @@ export default function App() {
       });
     } catch (error) {
       console.error('Error generating pass:', error);
-      alert('Failed to generate pass. Please try again.');
+      setGenerationError(error instanceof Error ? error.message : t('passGenerationFailedError'));
     } finally {
       setIsGenerating(false);
     }
-  }, [passData]);
+  }, [getLocalizedErrorMessage, passData, t]);
 
   const handleDirectDownload = useCallback(async () => {
     if (!shareInfo) return;
@@ -151,6 +178,7 @@ export default function App() {
   }, [shareInfo]);
 
   const handleReset = useCallback(() => {
+    setGenerationError(null);
     setPassData(defaultPassData);
     setSelectedTemplate(null);
     setShowBuilder(false);
@@ -227,6 +255,7 @@ export default function App() {
                     onChange={handlePassDataChange}
                     onGenerate={handleGenerate}
                     isGenerating={isGenerating}
+                    errorMessage={generationError}
                   />
                   
                   {/* Mobile Preview Toggle */}

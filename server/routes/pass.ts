@@ -1,8 +1,78 @@
 import { Hono } from 'hono';
-import { generatePass, type PassData } from '../services/passGenerator';
+import {
+  CertificateError,
+  generatePass,
+  InvalidPassDataError,
+  PassGenerationError,
+  type PassData,
+  validatePassData,
+} from '../services/passGenerator';
 import { nanoid } from 'nanoid';
 
 export const passRouter = new Hono();
+
+type ErrorResponse = {
+  success: false;
+  error: {
+    code: string;
+    message: string;
+    details?: string[];
+  };
+};
+
+function createErrorResponse(
+  code: string,
+  message: string,
+  details?: string[]
+): ErrorResponse {
+  return {
+    success: false,
+    error: {
+      code,
+      message,
+      ...(details && details.length > 0 ? { details } : {}),
+    },
+  };
+}
+
+function getPassErrorResponse(error: unknown): { status: 400 | 500; body: ErrorResponse } {
+  if (error instanceof InvalidPassDataError) {
+    return {
+      status: 400,
+      body: createErrorResponse(error.code, error.message, error.details),
+    };
+  }
+
+  if (error instanceof CertificateError) {
+    return {
+      status: 500,
+      body: createErrorResponse(error.code, error.message, error.details),
+    };
+  }
+
+  if (error instanceof PassGenerationError) {
+    return {
+      status: 500,
+      body: createErrorResponse(error.code, error.message, error.details),
+    };
+  }
+
+  if (error instanceof SyntaxError) {
+    return {
+      status: 400,
+      body: createErrorResponse('invalid_json', 'Request body must be valid JSON.', [
+        'Send a JSON payload that matches the pass schema.',
+      ]),
+    };
+  }
+
+  return {
+    status: 500,
+    body: createErrorResponse('internal_error', 'An unexpected error occurred while generating the pass.', [
+      'Please try again in a moment.',
+    ]),
+  };
+}
 
 // In-memory store for generated passes (with expiration)
 const passStore = new Map<string, { buffer: Buffer; title: string; expiresAt: number }>();
@@ -21,10 +91,7 @@ setInterval(() => {
 passRouter.post('/generate', async (c) => {
   try {
     const body = await c.req.json<PassData>();
-    
-    if (!body.barcodeData) {
-      return c.json({ error: 'Barcode data is required' }, 400);
-    }
+    validatePassData(body);
 
     const passBuffer = await generatePass(body);
     
@@ -62,10 +129,8 @@ passRouter.post('/generate', async (c) => {
     });
   } catch (error) {
     console.error('Error generating pass:', error);
-    return c.json({ 
-      error: 'Failed to generate pass', 
-      details: error instanceof Error ? error.message : 'Unknown error' 
-    }, 500);
+    const { status, body } = getPassErrorResponse(error);
+    return c.json(body, status);
   }
 });
 
@@ -157,6 +222,7 @@ passRouter.get('/templates', (c) => {
 passRouter.post('/preview', async (c) => {
   try {
     const body = await c.req.json<PassData>();
+    validatePassData(body);
     
     return c.json({
       success: true,
@@ -165,7 +231,8 @@ passRouter.post('/preview', async (c) => {
         serialNumber: `PREVIEW-${Date.now()}`,
       },
     });
-  } catch {
-    return c.json({ error: 'Invalid pass data' }, 400);
+  } catch (error) {
+    const { status, body } = getPassErrorResponse(error);
+    return c.json(body, status);
   }
 });

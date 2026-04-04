@@ -1,6 +1,7 @@
 import { useState, useCallback, Suspense, lazy } from 'react';
 import { motion } from 'framer-motion';
 import { 
+  AlertCircle,
   Camera, 
   Upload, 
   Palette, 
@@ -25,6 +26,7 @@ interface PassBuilderProps {
   onChange: (updates: Partial<PassData>) => void;
   onGenerate: () => void;
   isGenerating: boolean;
+  errorMessage?: string | null;
 }
 
 const barcodeFormats: { value: BarcodeFormat; label: string }[] = [
@@ -45,7 +47,7 @@ const colorPresets = [
   { name: 'Rose', bg: '#881337', fg: '#ffffff' },
 ];
 
-export function PassBuilder({ passData, onChange, onGenerate, isGenerating }: PassBuilderProps) {
+export function PassBuilder({ passData, onChange, onGenerate, isGenerating, errorMessage }: PassBuilderProps) {
   const { t } = useLanguage();
   const [showScanner, setShowScanner] = useState(false);
   const [expandedSection, setExpandedSection] = useState<string | null>('barcode');
@@ -379,6 +381,13 @@ export function PassBuilder({ passData, onChange, onGenerate, isGenerating }: Pa
           </div>
         </div>
       </Section>
+
+      {errorMessage && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-100 flex items-start gap-3">
+          <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-300" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
 
       {/* Generate Button */}
       <motion.button
